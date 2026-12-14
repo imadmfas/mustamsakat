@@ -106,11 +106,16 @@ async function iid(token, op, topic, regs) {
 }
 async function userToken(db, uid) { const u = await db.get(`users/${uid}`); return u && u.on !== false && u.token ? u.token : null; }
 
+// قيم افتراضية كي يعمل الخادم دون ضبط متغيرات في لوحة Cloudflare
+const withDefaults = (env) => ({ PROJECT_ID: 'mustamsakat', SITE: 'https://mustamsakat.murshiduk.com', ...env });
+
 export default {
-  async fetch(req, env) {
+  async fetch(req, env0) {
+    const env = withDefaults(env0);
     if (req.method === 'OPTIONS') return new Response(null, { headers: CORS });
     if (req.method !== 'POST') return json({ ok: true, service: 'mustamsakat-notify' });
     const url = new URL(req.url);
+    if (!env.FIREBASE_SERVICE_ACCOUNT) return json({ error: 'not configured' }, 503);
     let pl; try { pl = await verify((req.headers.get('Authorization') || '').replace('Bearer ', ''), env.PROJECT_ID); } catch (e) { return json({ error: 'unauthorized' }, 401); }
     let body; try { body = await req.json(); } catch (e) { return json({ error: 'bad json' }, 400); }
     const at = await accessToken(env), db = fs(env, at);
@@ -169,7 +174,8 @@ export default {
     }
   },
   // يومياً: إنهاء البلاغات التي تجاوزت مدتها وحذف صورها المحجوبة
-  async scheduled(event, env) {
+  async scheduled(event, env0) {
+    const env = withDefaults(env0);
     const at = await accessToken(env), db = fs(env, at);
     const old = new Date(Date.now() - REPORT_DAYS * 864e5);
     // شرط واحد كي لا يحتاج الاستعلام فهرساً مركباً
