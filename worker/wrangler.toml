@@ -1,0 +1,15 @@
+name = "mustamsakat-notify"
+main = "index.js"
+compatibility_date = "2026-11-01"
+workers_dev = true
+
+[vars]
+PROJECT_ID = "mustamsakat"
+SITE = "https://mustamsakat.murshiduk.com"
+
+# انتهاء البلاغات القديمة مرة كل يوم
+[triggers]
+crons = ["17 1 * * *"]
+
+[observability]
+enabled = true

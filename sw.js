@@ -1,7 +1,7 @@
 // عامل الخدمة: يحفظ ملفات التطبيق ليعمل دون اتصال بعد أول زيارة. لا يحفظ أي صورة مستمسك.
-const V = 'mustamsakat-v2.0.1';
+const V = 'mustamsakat-v2.1.0';
 const CORE = ['./', 'index.html', 'privacy.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
-  'js/app.js', 'js/ui.js', 'js/store.js', 'js/geo.js', 'js/guide.js', 'js/imaging.js', 'js/editor.js', 'js/print.js', 'js/reminders.js', 'js/scanner.js'];
+  'js/app.js', 'js/ui.js', 'js/store.js', 'js/geo.js', 'js/guide.js', 'js/imaging.js', 'js/editor.js', 'js/print.js', 'js/reminders.js', 'js/scanner.js', 'js/fb.js', 'js/found.js', 'js/lost.js'];
 const LIB = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 self.addEventListener('install', e => e.waitUntil((async () => {
   const c = await caches.open(V); await c.addAll(CORE);
@@ -29,7 +29,18 @@ self.addEventListener('fetch', e => {
     }
   })());
 });
+// إشعارات Firebase (Web Push): تُعرض هنا، وتُحفظ ليراها المستخدم في قائمة الإشعارات
+self.addEventListener('push', e => {
+  let d = {}; try { d = e.data ? e.data.json() : {}; } catch (x) {}
+  const n = d.notification || {}, data = d.data || {}, link = (d.fcmOptions && d.fcmOptions.link) || data.link || './#/lostfound';
+  const title = n.title || 'مستمسكات', body = n.body || '', tag = data.tag || 'mst';
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(title, {body, tag, icon: 'icons/icon-192.png', badge: 'icons/icon-192.png', lang: 'ar', dir: 'rtl', data: {link}}),
+    caches.open('mst-inbox').then(c => c.put(new Request('./__inbox/' + encodeURIComponent(tag) + '-' + Date.now()), new Response(JSON.stringify({title, body, link, tag}))))
+  ]));
+});
 self.addEventListener('notificationclick', e => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({type: 'window'}).then(cs => { const c = cs.find(x => 'focus' in x); if (c) { c.navigate('./#/remind'); return c.focus(); } return self.clients.openWindow('./#/remind'); }));
+  const link = (e.notification.data && e.notification.data.link) || './#/remind';
+  e.waitUntil(self.clients.matchAll({type: 'window'}).then(cs => { const c = cs.find(x => 'focus' in x); if (c) { c.navigate(link); return c.focus(); } return self.clients.openWindow(link); }));
 });

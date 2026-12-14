@@ -1,0 +1,137 @@
+rules_version = '2';
+
+// قواعد حماية «مستمسكات» — خدمة المفقودات
+// المبدأ: لا يُنشر شيء قبل موافقة المشرف، ولا تُكشف بيانات خاصة لغير أصحابها.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function uid() { return request.auth.uid; }
+    // النشر والمطالبة تتطلب حساب جوجل (لا الحساب المجهول) لتقليل العبث
+    function google() { return signedIn() && request.auth.token.firebase.sign_in_provider == 'google.com'; }
+    function isAdmin() { return google() && request.auth.token.email == 'imad982@gmail.com' && request.auth.token.email_verified == true; }
+    function str(v, min, max) { return v is string && v.size() >= min && v.size() <= max; }
+    function docType(v) { return v in ['wataniya', 'sakan', 'tamween', 'jins', 'passport', 'driving', 'other']; }
+    function govId(v) { return v is string && v.matches('^[a-z]{3,14}$'); }
+    function districtId(v) { return v is string && (v.matches('^[a-z]{3,14}[.][a-z0-9]{2,16}$') || v == 'custom'); }
+    function isoDate(v) { return v is string && v.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$'); }
+    function report(id) { return get(/databases/$(database)/documents/reports/$(id)).data; }
+    function claim(id) { return get(/databases/$(database)/documents/claims/$(id)).data; }
+    function party(c) { return uid() == c.claimantUid || uid() == c.finderUid; }
+
+    // بلاغات العثور: العام منها فقط ما وافق عليه المشرف
+    match /reports/{rid} {
+      allow read: if resource.data.pub == true || (signedIn() && resource.data.ownerUid == uid()) || isAdmin();
+
+      allow create: if google()
+        && request.resource.data.keys().hasOnly(['type', 'gov', 'district', 'districtName', 'area', 'foundDate', 'note', 'ownerUid', 'status', 'pub', 'hasImage', 'ref', 'createdAt'])
+        && docType(request.resource.data.type)
+        && govId(request.resource.data.gov)
+        && districtId(request.resource.data.district)
+        && str(request.resource.data.districtName, 2, 40)
+        && str(request.resource.data.area, 2, 60)
+        && isoDate(request.resource.data.foundDate)
+        && str(request.resource.data.note, 0, 140)
+        && request.resource.data.ownerUid == uid()
+        && request.resource.data.status == 'pending'
+        && request.resource.data.pub == false
+        && request.resource.data.hasImage is bool
+        && request.resource.data.ref is string && request.resource.data.ref.matches('^[A-Z0-9]{6}$')
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if isAdmin()
+        // صاحب البلاغ: يحذفه، أو يحدّث حالة الإعادة بعد النشر
+        || (signedIn() && resource.data.ownerUid == uid()
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'pub', 'updatedAt'])
+            && request.resource.data.updatedAt == request.time
+            && ((request.resource.data.status == 'deleted' && request.resource.data.pub == false)
+                || (resource.data.pub == true && request.resource.data.pub == true
+                    && request.resource.data.status in ['found', 'matching', 'awaiting', 'returned'])));
+      allow delete: if isAdmin();
+    }
+
+    // الصورة المحجوبة: وثيقة منفصلة، لا تُقرأ قبل الموافقة
+    match /reportImages/{rid} {
+      allow read: if report(rid).pub == true || (signedIn() && report(rid).ownerUid == uid()) || isAdmin();
+      allow create: if google()
+        && getAfter(/databases/$(database)/documents/reports/$(rid)).data.ownerUid == uid()
+        && request.resource.data.keys().hasOnly(['jpeg', 'w', 'h'])
+        && request.resource.data.jpeg is string && request.resource.data.jpeg.size() < 300000
+        && request.resource.data.jpeg.matches('^data:image/jpeg;base64,[A-Za-z0-9+/=]+$')
+        && request.resource.data.w is int && request.resource.data.h is int;
+      allow delete: if isAdmin() || (signedIn() && report(rid).ownerUid == uid());
+    }
+
+    // بلاغات الفقدان: خاصة بصاحبها، لا يراها أحد غيره (والمشرف)، وتُستعمل للمطابقة في الخادم فقط
+    match /lost/{lid} {
+      allow read: if signedIn() && (resource.data.ownerUid == uid() || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['type', 'gov', 'district', 'lostDate', 'ownerUid', 'status', 'createdAt'])
+        && docType(request.resource.data.type)
+        && govId(request.resource.data.gov)
+        && districtId(request.resource.data.district)
+        && isoDate(request.resource.data.lostDate)
+        && request.resource.data.ownerUid == uid()
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+      allow update: if signedIn() && resource.data.ownerUid == uid()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['open', 'recovered', 'closed'];
+      allow delete: if signedIn() && (resource.data.ownerUid == uid() || isAdmin());
+    }
+
+    // طلبات الاستلام: يراها صاحب الطلب والعاثر والمشرف فقط
+    match /claims/{cid} {
+      allow read: if signedIn() && (party(resource.data) || isAdmin());
+      allow create: if google()
+        && request.resource.data.keys().hasOnly(['reportId', 'claimantUid', 'finderUid', 'proof', 'status', 'createdAt'])
+        && request.resource.data.claimantUid == uid()
+        && report(request.resource.data.reportId).pub == true
+        && request.resource.data.finderUid == report(request.resource.data.reportId).ownerUid
+        && request.resource.data.finderUid != uid()
+        && str(request.resource.data.proof, 5, 300)
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time;
+      allow update: if isAdmin()
+        || (signedIn() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && request.resource.data.updatedAt == request.time
+            && ((uid() == resource.data.finderUid && request.resource.data.status in ['accepted', 'rejected', 'returned'])
+                || (uid() == resource.data.claimantUid && request.resource.data.status in ['withdrawn', 'returned'])));
+
+      // المحادثة المحمية بين الطرفين، دون أرقام هواتف ظاهرة
+      match /messages/{mid} {
+        allow read: if signedIn() && (party(claim(cid)) || isAdmin());
+        allow create: if signedIn() && party(claim(cid))
+          && claim(cid).status in ['pending', 'accepted']
+          && request.resource.data.keys().hasOnly(['from', 'text', 'at'])
+          && request.resource.data.from == uid()
+          && str(request.resource.data.text, 1, 500)
+          && request.resource.data.at == request.time;
+      }
+    }
+
+    // الإبلاغ عن بلاغ مسيء أو مزيف
+    match /abuse/{aid} {
+      allow read, delete: if isAdmin();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['reportId', 'reason', 'uid', 'createdAt'])
+        && request.resource.data.uid == uid()
+        && str(request.resource.data.reason, 3, 200)
+        && request.resource.data.createdAt == request.time;
+    }
+
+    // سجل إجراءات المشرف: يُضاف ولا يُعدَّل
+    match /audit/{aid} {
+      allow read: if isAdmin();
+      allow create: if isAdmin()
+        && request.resource.data.keys().hasOnly(['action', 'target', 'by', 'at'])
+        && request.resource.data.by == uid()
+        && request.resource.data.at == request.time;
+    }
+
+    // اشتراكات الإشعارات: يكتبها خادم الإشعارات فقط (بحساب الخدمة)
+    match /users/{userId} {
+      allow read, delete: if signedIn() && uid() == userId;
+    }
+  }
+}

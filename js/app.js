@@ -29,20 +29,20 @@ function updateChrome(route) {
 $('#placeBtn').onclick = () => pickPlace().then(() => route());
 
 /* ---------- اختيار المحافظة والقضاء ---------- */
-export function pickPlace() {
+export function choosePlace(init = null) {
   return new Promise(res => {
-    let g = S.place ? S.place.gov : null;
-    const b = sheet('<div id="pp"></div>', {onClose: () => res()});
+    let g = init ? init.gov : null, out = null;
+    const b = sheet('<div id="pp"></div>', {onClose: () => res(out)});
     const draw = () => {
       const G = gov(g);
       b.querySelector('#pp').innerHTML = !G ? `
         <h3 style="margin:0">اختر المحافظة</h3>
         <input type="search" id="q" placeholder="ابحث عن محافظتك" aria-label="ابحث عن المحافظة" autofocus>
-        <div class="opt-list" id="ol" role="listbox" aria-label="المحافظات">${GOVS.map(x => `<button role="option" data-g="${x.id}" aria-selected="${S.place && S.place.gov === x.id}">${esc(x.name)}</button>`).join('')}</div>
+        <div class="opt-list" id="ol" role="listbox" aria-label="المحافظات">${GOVS.map(x => `<button role="option" data-g="${x.id}" aria-selected="${!!init && init.gov === x.id}">${esc(x.name)}</button>`).join('')}</div>
         <p class="small muted" style="margin:0">لا نطلب موقعك الدقيق ولا عنوانك، ويُحفظ اختيارك في جهازك فقط.</p>` : `
         <div class="row"><button class="back" id="bk">${icon('back')} المحافظات</button><h3 style="margin:0">${esc(G.name)}: اختر القضاء</h3></div>
         <input type="search" id="q" placeholder="ابحث عن قضائك" aria-label="ابحث عن القضاء" autofocus>
-        <div class="opt-list" id="ol" role="listbox" aria-label="الأقضية">${G.districts.map(x => `<button role="option" data-d="${x.id}" aria-selected="${S.place && S.place.district === x.id}">${esc(x.name)}</button>`).join('')}
+        <div class="opt-list" id="ol" role="listbox" aria-label="الأقضية">${G.districts.map(x => `<button role="option" data-d="${x.id}" aria-selected="${!!init && init.district === x.id}">${esc(x.name)}</button>`).join('')}
           <button data-d="custom">قضائي غير موجود في القائمة</button></div>
         <p class="small muted" style="margin:0">المصدر: ${esc(GEO_SOURCE.title)}، تاريخ التحقق ${GEO_SOURCE.checked}.</p>`;
       const q = b.querySelector('#q');
@@ -57,15 +57,41 @@ export function pickPlace() {
           b.querySelector('#cn').onclick = draw;
           b.querySelector('#ok').onclick = () => {
             const v = b.querySelector('#cd').value.trim().slice(0, 40); if (!v) return;
-            S.place = {gov: g, district: 'custom', customDistrict: v}; save(); closeSheet();
+            out = {gov: g, district: 'custom', customDistrict: v}; closeSheet();
           };
           return;
         }
-        S.place = {gov: g, district: x.dataset.d}; save(); closeSheet();
+        out = {gov: g, district: x.dataset.d}; closeSheet();
       };
     };
     draw();
   });
+}
+
+export async function pickPlace() {
+  const p = await choosePlace(S.place);
+  if (!p) return;
+  S.place = p; save();
+  if (S.notifFound) enableFoundAlerts(true).catch(() => {});
+}
+
+/* ---------- إشعارات المستمسكات المعثور عليها في منطقتي ---------- */
+export async function enableFoundAlerts(silent = false) {
+  if (!S.place) { if (!silent) toast('اختر محافظتك وقضاءك أولاً'); return false; }
+  try {
+    const fbm = await import('./fb.js');
+    await fbm.anyUser();
+    const r = await fbm.pushToken();
+    if (r.err) { if (!silent) toast(r.err === 'denied' ? 'التنبيهات مرفوضة في المتصفح؛ فعّلها من إعداداته.' : 'متصفحك لا يدعم إشعارات الويب. على آيفون: أضف التطبيق إلى الشاشة الرئيسية أولاً.', 6000); return false; }
+    await fbm.callNotify('/subscribe', {token: r.token, areas: [S.place, ...(S.extraAreas || [])].map(p => ({gov: p.gov, district: p.district})), on: true});
+    S.notifFound = true; save();
+    if (!silent) toast('ستصلك إشعارات المستمسكات المعثور عليها في منطقتك');
+    return true;
+  } catch (e) { console.error(e); if (!silent) toast(navigator.onLine ? 'تعذّر تفعيل الإشعارات الآن.' : 'يحتاج التفعيل إلى اتصال بالإنترنت.'); return false; }
+}
+export async function disableFoundAlerts() {
+  try { const fbm = await import('./fb.js'); await fbm.anyUser(); await fbm.callNotify('/subscribe', {token: '', areas: [], on: false}); } catch (e) {}
+  S.notifFound = false; save();
 }
 
 /* ---------- الإعداد الأول ---------- */
@@ -95,8 +121,8 @@ function onboarding() {
 /* ---------- الرئيسية ---------- */
 const SERVICES = [
   {id: 'print', cls: 's-print', ic: 'printer', t: 'طباعة مستمسكاتي', s: 'طباعة وحفظ PDF'},
-  {id: 'found', cls: 's-found', ic: 'idcard', t: 'عثرت على مستمسك', s: 'ساعد في إعادته لصاحبه', soon: true},
-  {id: 'lost', cls: 's-lost', ic: 'search', t: 'فقدت مستمسكاً', s: 'ابحث عن مستمسكاتك', soon: true},
+  {id: 'found', cls: 's-found', ic: 'idcard', t: 'عثرت على مستمسك', s: 'ساعد في إعادته لصاحبه'},
+  {id: 'lost', cls: 's-lost', ic: 'search', t: 'فقدت مستمسكاً', s: 'ابحث عن مستمسكاتك'},
   {id: 'remind', cls: 's-remind', ic: 'calendar', t: 'تذكير التجديد', s: 'تابع صلاحية مستمسكات العائلة'},
   {id: 'scan', cls: 's-scan', ic: 'scan', t: 'ماسح المستمسكات', s: 'تصوير وتحسين وقص'},
   {id: 'guide', cls: 's-guide', ic: 'book', t: 'دليل المستمسكات', s: 'إرشادات الإصدار والتجديد'}
@@ -105,31 +131,6 @@ function home() {
   app.innerHTML = `<div class="services">${SERVICES.map(x => `
     <a class="svc ${x.cls}" href="#/${x.id}">${icon(x.ic)}<b>${x.t}</b><span>${x.s}</span>${x.soon ? '<em class="badge">قريباً</em>' : ''}</a>`).join('')}</div>
     ${canSpeak() ? `<button class="btn main soft" style="margin-top:14px" data-listen="مرحباً بك في مستمسكات. اختر الخدمة التي تريدها. لطباعة مستمسكاتك اضغط طباعة مستمسكاتي. ولمتابعة تجديد مستمسكات العائلة اضغط تذكير التجديد.">${icon('volume')} استمع إلى التعليمات</button>` : ''}`;
-}
-
-/* ---------- المفقودات (المرحلة الثانية) ---------- */
-function comingSoon(kind) {
-  const found = kind === 'found';
-  const title = kind === 'lostfound' ? 'المفقودات' : found ? 'عثرت على مستمسك' : 'فقدت مستمسكاً';
-  app.innerHTML = `${screenHead(title)}
-  <div class="stack">
-    <div class="card stack">
-      <span class="badge" style="justify-self:start">قيد الإنشاء — المرحلة الثانية</span>
-      <p style="margin:0">${found ? 'ستتيح هذه الخدمة الإبلاغ عن مستمسك وجدته لتصل إلى صاحبه.' : 'ستتيح هذه الخدمة البحث في بلاغات المستمسكات المعثور عليها في منطقتك، وطلب استلامها بأمان.'}
-      لم تُفعّل بعد لأنها تحتاج إلى خادم ومشرفين للمراجعة، ولن نطلقها قبل اكتمال حماية الخصوصية.</p>
-    </div>
-    <div class="card stack">
-      <h3 style="margin:0">${icon('shield')} كيف ستحمي خصوصية صاحب المستمسك</h3>
-      <ul style="margin:0;padding-inline-start:20px">
-        <li>تُحجب الصورة الشخصية والأرقام والرموز والتواقيع داخل جهاز الناشر قبل أي رفع، بحجب معتم غير قابل للإزالة.</li>
-        <li>لا تُرفع الصورة الأصلية أبداً، وتُحذف بيانات الموقع المخفية من الصورة.</li>
-        <li>يراجع مشرف كل بلاغ قبل نشره، ولا يُنشر الاسم الكامل أو الرقم أو العنوان.</li>
-        <li>تصل الإشعارات إلى أهل المحافظة والقضاء المحددين فقط.</li>
-      </ul>
-    </div>
-    ${S.place ? `<p class="muted" style="margin:0">${icon('pin')} منطقتك المحفوظة للإشعارات: ${esc(placeLabel(S.place))}</p>` : ''}
-    <a class="btn main alt" href="#/guide">${icon('book')} ماذا أفعل إذا فقدت مستمسكاً؟</a>
-  </div>`;
 }
 
 /* ---------- الإشعارات ---------- */
@@ -171,6 +172,13 @@ function settings() {
       <label class="row"><input type="checkbox" id="pv" ${S.privateNotif ? 'checked' : ''}> إخفاء الاسم ونوع المستمسك في نص التنبيه</label>
     </div>
     <div class="card stack">
+      <h3 style="margin:0">${icon('idcard')} المستمسكات المعثور عليها</h3>
+      <label class="row"><input type="checkbox" id="nf" ${S.notifFound ? 'checked' : ''}> أرسل لي إشعاراً عند العثور على مستمسك في قضائي</label>
+      <p class="small muted" style="margin:0">يصلك الإشعار لقضائك فقط${S.place ? ` (${esc(placeLabel(S.place))})` : ''}، ونصه لا يحمل أي اسم أو رقم. التسليم مرهون بإذن المتصفح والجهاز ولا يمكن ضمانه دائماً.</p>
+      ${(S.extraAreas || []).map((p, i) => `<div class="row"><span style="flex:1">${icon('pin')} ${esc(placeLabel(p))}</span><button class="btn sm soft" data-xa="${i}">${icon('trash')} إزالة</button></div>`).join('')}
+      ${(S.extraAreas || []).length < 4 ? '<button class="btn sm alt" id="xa">' + icon('plus') + ' إضافة منطقة أخرى (اختياري)</button>' : ''}
+    </div>
+    <div class="card stack">
       <h3 style="margin:0">${icon('ruler')} أبعاد المستمسكات (ملم)</h3>
       ${DOCS.map(d => `<div class="row"><span style="flex:1 1 12em">${esc(d.name)}<br><small class="muted">${esc(d.note)}</small></span>
         <input type="number" step="0.1" min="20" max="290" value="${d.w}" data-w="${d.id}" aria-label="عرض ${esc(d.name)}" style="width:6.5em"> ×
@@ -190,6 +198,9 @@ function settings() {
   $('#th').onchange = e => { S.theme = e.target.value; save(); applyLook(); };
   $('#mo').onchange = e => { S.motion = !e.target.checked; save(); applyLook(); };
   $('#pv').onchange = e => { S.privateNotif = e.target.checked; save(); };
+  $('#nf').onchange = async e => { if (e.target.checked) { if (!await enableFoundAlerts()) e.target.checked = false; } else { await disableFoundAlerts(); toast('أُوقفت إشعارات المستمسكات المعثور عليها'); } };
+  $('#xa') && ($('#xa').onclick = async () => { const p = await choosePlace(null); if (p) { S.extraAreas = [...(S.extraAreas || []), p].slice(0, 4); save(); if (S.notifFound) await enableFoundAlerts(true); } settings(); });
+  app.querySelectorAll('[data-xa]').forEach(b => b.onclick = async () => { S.extraAreas.splice(+b.dataset.xa, 1); save(); if (S.notifFound) await enableFoundAlerts(true); settings(); });
   $('#np') && ($('#np').onclick = async () => { await Notification.requestPermission(); settings(); });
   $('#nt') && ($('#nt').onclick = () => notify('تنبيه تجريبي', 'تصل تنبيهات التجديد بهذا الشكل.'));
   app.querySelectorAll('[data-w],[data-h]').forEach(i => i.onchange = async () => {
@@ -220,9 +231,9 @@ function guide() {
 
 /* ---------- الموجّه ---------- */
 async function route() {
-  const r = (location.hash.replace(/^#\/?/, '') || '').split('?')[0] || 'home';
+  const h = location.hash.replace(/^#\/?/, '') || '', r = h.split('?')[0] || 'home', q = new URLSearchParams(h.split('?')[1] || '');
   if (!S.onboarded && r !== 'privacy') { updateChrome('onboarding'); return onboarding(); }
-  updateChrome(r);
+  updateChrome(['report', 'claim', 'mine', 'lost', 'found', 'admin'].includes(r) ? 'lostfound' : r);
   window.speechSynthesis && speechSynthesis.cancel();
   app.focus({preventScroll: true}); scrollTo(0, 0);
   try {
@@ -232,7 +243,13 @@ async function route() {
       case 'remind': return (await import('./reminders.js')).render(app);
       case 'scan': return (await import('./scanner.js')).render(app);
       case 'guide': return guide();
-      case 'found': case 'lost': case 'lostfound': return comingSoon(r);
+      case 'found': return (await import('./found.js')).render(app);
+      case 'lostfound': return (await import('./lost.js')).hub(app);
+      case 'lost': return (await import('./lost.js')).hub(app, 'lost');
+      case 'report': return (await import('./lost.js')).report(app, q.get('id') || '');
+      case 'claim': return (await import('./lost.js')).claim(app, q.get('id') || '');
+      case 'mine': return (await import('./lost.js')).mine(app);
+      case 'admin': return (await import('./lost.js')).admin(app);
       case 'inbox': return inboxScreen();
       case 'settings': return settings();
       default: location.hash = '#/';
@@ -245,7 +262,25 @@ async function route() {
 addEventListener('hashchange', route);
 export const refreshChrome = () => updateChrome((location.hash.replace(/^#\/?/, '') || 'home').split('?')[0] || 'home');
 
+// إشعارات وصلت والتطبيق مغلق: يخزنها عامل الخدمة ثم تُدمج هنا
+async function mergePushInbox() {
+  try {
+    const c = await caches.open('mst-inbox'), ks = await c.keys(); if (!ks.length) return;
+    const {pushInbox} = await import('./store.js');
+    for (const k of ks) { const d = await (await c.match(k)).json(); pushInbox({key: d.tag || k.url, title: d.title, body: d.body, link: d.link ? '#' + (d.link.split('#')[1] || '/') : '#/lostfound', icon: 'idcard'}); await c.delete(k); }
+    refreshChrome();
+  } catch (e) {}
+}
+addEventListener('fcm', async e => {
+  const p = e.detail || {}, n = p.notification || {}, d = p.data || {};
+  const {pushInbox} = await import('./store.js');
+  pushInbox({key: d.tag || String(Date.now()), title: n.title || 'مستمسكات', body: n.body || '', link: d.link ? '#' + (d.link.split('#')[1] || '/') : '#/lostfound', icon: 'idcard'});
+  toast(n.title || 'إشعار جديد'); refreshChrome();
+});
+document.addEventListener('visibilitychange', () => { if (!document.hidden) mergePushInbox(); });
+
 applyLook();
+mergePushInbox();
 checkReminders();
 route();
 if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) navigator.serviceWorker.register('sw.js').catch(() => {});

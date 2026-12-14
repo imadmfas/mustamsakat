@@ -180,3 +180,4 @@ details.adv summary{cursor:pointer;font-weight:700;color:var(--em2);min-height:4
   .pp img.gd{outline:.2mm dashed #9a9a9a}
 }
 :root.big .svc .badge{inset-inline-start:auto;inset-inline-end:14px;top:50%;transform:translateY(-50%)}
+main:focus{outline:none}
