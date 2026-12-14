@@ -19,11 +19,11 @@
 <script>
 (function(){try{var s=JSON.parse(localStorage.getItem('mustamsakat-v2')||'{}'),r=document.documentElement;
 var dark=s.theme==='dark'||(s.theme!=='light'&&matchMedia('(prefers-color-scheme: dark)').matches);
-if(dark)r.classList.add('dark');if(s.elderly)r.classList.add('big');if(s.motion===false)r.classList.add('calm');}catch(e){}})();
+if(dark)r.classList.add('dark');if(s.elderly)r.classList.add('big');if(s.motion===false)r.classList.add('calm');r.dataset.home=(s.onboarded&&/^#?\/?$/.test(location.hash))?'1':'';}catch(e){}})();
 </script>
 </head>
 <body>
-<header class="top" id="top">
+<header class="top" id="top" hidden>
  <div class="hbg-slot" id="hbg"></div>
  <div class="in">
   <div class="brand">
@@ -41,6 +41,7 @@ if(dark)r.classList.add('dark');if(s.elderly)r.classList.add('big');if(s.motion=
   <button class="place" id="placeBtn" hidden></button>
  </div>
 </header>
+<script>if(document.documentElement.dataset.home)document.getElementById('top').hidden=false;</script>
 <main id="app" tabindex="-1"><p class="muted">جارٍ التحميل…</p></main>
 <nav class="nav" id="nav" aria-label="التنقل الرئيسي"><div class="bar" id="navBar">
  <span class="ind" id="navInd" aria-hidden="true"></span>
