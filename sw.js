@@ -1,6 +1,6 @@
 // عامل الخدمة: يحفظ ملفات التطبيق ليعمل دون اتصال بعد أول زيارة. لا يحفظ أي صورة مستمسك.
-const V = 'mustamsakat-v2.1.0';
-const CORE = ['./', 'index.html', 'privacy.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png',
+const V = 'mustamsakat-v3.0.0';
+const CORE = ['./', 'index.html', 'privacy.html', 'css/app.css', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png', 'js/art.js',
   'js/app.js', 'js/ui.js', 'js/store.js', 'js/geo.js', 'js/guide.js', 'js/imaging.js', 'js/editor.js', 'js/print.js', 'js/reminders.js', 'js/scanner.js', 'js/fb.js', 'js/found.js', 'js/lost.js'];
 const LIB = 'https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js';
 self.addEventListener('install', e => e.waitUntil((async () => {

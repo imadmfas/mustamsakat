@@ -5,13 +5,14 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>مستمسكات | مرشدك</title>
 <meta name="description" content="مستمسكاتك العراقية في مكان واحد: طباعة المستمسكات الأربعة بحجمها الحقيقي على A4 وجهاً وظهراً، وماسح للمستمسكات، وتذكير بتجديد مستمسكات العائلة، ودليل موثق. تعمل الصور داخل جهازك.">
-<meta name="theme-color" content="#105B4B">
+<meta name="theme-color" content="#047857" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#080F19" media="(prefers-color-scheme: dark)">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon-192.png">
-<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@400;500;700;800&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="css/app.css">
 <script>
 (function(){try{var s=JSON.parse(localStorage.getItem('mustamsakat-v2')||'{}'),r=document.documentElement;
@@ -21,22 +22,32 @@ if(dark)r.classList.add('dark');if(s.elderly)r.classList.add('big');if(s.motion=
 </head>
 <body>
 <header class="top" id="top">
+ <div class="hbg-slot" id="hbg"></div>
  <div class="in">
   <div class="brand">
-   <h1><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="15" rx="3"/><path d="M8 6V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3"/></svg> مستمسكات</h1>
-   <a class="ib" href="#/settings" aria-label="الإعدادات"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10.3 2.6h3.4l.5 2.4 1.7.9 2.2-1.1 2.4 2.4-1.1 2.2.9 1.7 2.4.5v3.4l-2.4.5-.9 1.7 1.1 2.2-2.4 2.4-2.2-1.1-1.7.9-.5 2.4h-3.4l-.5-2.4-1.7-.9-2.2 1.1-2.4-2.4 1.1-2.2-.9-1.7-2.4-.5v-3.4l2.4-.5.9-1.7-1.1-2.2 2.4-2.4 2.2 1.1 1.7-.9z"/></svg></a>
+   <h1 class="logo"><span class="mk" id="logoMk"></span>مستمسكات</h1>
+   <div class="hact">
+    <a class="ib" id="bellBtn" href="#/inbox" aria-label="التنبيهات"><span class="cnt" id="bellCnt" hidden></span></a>
+    <button class="ib" id="themeBtn" aria-label="تبديل المظهر"></button>
+    <a class="ib" id="gearBtn" href="#/settings" aria-label="الإعدادات"></a>
+   </div>
   </div>
-  <p id="tagline">مستمسكاتك العراقية في مكان واحد</p>
+  <div>
+   <p class="hero-t" id="tagline">مستمسكاتك... أسهل مما تتصور</p>
+   <p class="hero-s">اطبع، امسح، وابحث عن مستمسكاتك من مكان واحد.</p>
+  </div>
   <button class="place" id="placeBtn" hidden></button>
  </div>
 </header>
 <main id="app" tabindex="-1"><p class="muted">جارٍ التحميل…</p></main>
-<nav class="nav" id="nav" aria-label="التنقل الرئيسي">
- <a href="#/" data-nav="home"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m3 11 9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>الرئيسية</a>
- <a href="#/lostfound" data-nav="lostfound"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>المفقودات</a>
- <a href="#/inbox" data-nav="inbox"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15zM10 20a2 2 0 0 0 4 0"/></svg>الإشعارات<span class="dot" id="dot" hidden></span></a>
- <a href="#/settings" data-nav="settings"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M10.3 2.6h3.4l.5 2.4 1.7.9 2.2-1.1 2.4 2.4-1.1 2.2.9 1.7 2.4.5v3.4l-2.4.5-.9 1.7 1.1 2.2-2.4 2.4-2.2-1.1-1.7.9-.5 2.4h-3.4l-.5-2.4-1.7-.9-2.2 1.1-2.4-2.4 1.1-2.2-.9-1.7-2.4-.5v-3.4l2.4-.5.9-1.7-1.1-2.2 2.4-2.4 2.2 1.1 1.7-.9z"/></svg>الإعدادات</a>
-</nav>
+<nav class="nav" id="nav" aria-label="التنقل الرئيسي"><div class="bar" id="navBar">
+ <span class="ind" id="navInd" aria-hidden="true"></span>
+ <a href="#/" data-nav="home" data-ic="home">الرئيسية</a>
+ <a href="#/my" data-nav="my" data-ic="folder">مستمسكاتي</a>
+ <a href="#/lostfound" data-nav="lostfound" data-ic="search">المفقودات</a>
+ <a href="#/inbox" data-nav="inbox" data-ic="bell">التنبيهات<span class="dot" id="dot" hidden></span></a>
+ <a href="#/settings" data-nav="settings" data-ic="gear">الإعدادات</a>
+</div></nav>
 <div class="modal" id="modal" role="dialog" aria-modal="true"><div class="sheet-box" id="modalBox"></div></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <div id="printArea"></div>

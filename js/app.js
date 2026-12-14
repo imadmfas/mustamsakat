@@ -1,8 +1,9 @@
-import {$, $$, esc, icon, toast, sheet, closeSheet, ask, canSpeak, screenHead, notify} from './ui.js';
+import {$, $$, esc, icon, toast, sheet, closeSheet, ask, canSpeak, screenHead, notify, listenBtn, stopSpeak} from './ui.js';
 import {S, save, DOCS, inbox, saveInbox, unread} from './store.js';
 import {GOVS, gov, placeLabel, GEO_SOURCE} from './geo.js';
 import {GUIDE, CHECKED} from './guide.js';
-import {checkReminders} from './reminders.js';
+import {checkReminders, all as allReminders, status as remStatus} from './reminders.js';
+import {ART, HEADER_BG} from './art.js';
 
 const app = $('#app');
 const root = document.documentElement;
@@ -13,18 +14,38 @@ export function applyLook() {
   root.classList.toggle('dark', dark);
   root.classList.toggle('big', !!S.elderly);
   root.classList.toggle('calm', S.motion === false);
-  $('meta[name=theme-color]').content = dark ? '#0f1513' : '#105B4B';
+  $$('meta[name=theme-color]').forEach(m => { m.content = dark ? '#080F19' : '#047857'; m.removeAttribute('media'); });
+  const tb = $('#themeBtn'); if (tb) { tb.innerHTML = icon(dark ? 'sun' : 'moon'); tb.setAttribute('aria-label', dark ? 'التبديل إلى المظهر الفاتح' : 'التبديل إلى المظهر الداكن'); }
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', applyLook);
 
+// عناصر الرأس والشريط: ترسم أيقوناتها مرة واحدة
+$('#hbg').outerHTML = HEADER_BG;
+$('#logoMk').innerHTML = icon('logo');
+$('#gearBtn').insertAdjacentHTML('afterbegin', icon('gear'));
+$('#bellBtn').insertAdjacentHTML('afterbegin', icon('bell'));
+$$('#nav a').forEach(a => a.insertAdjacentHTML('afterbegin', icon(a.dataset.ic)));
+$('#themeBtn').onclick = () => {
+  S.theme = root.classList.contains('dark') ? 'light' : 'dark'; save();
+  const go = () => applyLook();
+  if (document.startViewTransition && S.motion !== false && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(go); else go();
+};
+const NAV = ['home', 'my', 'lostfound', 'inbox', 'settings'];
 function updateChrome(route) {
   const pb = $('#placeBtn');
   pb.hidden = !S.place;
-  pb.innerHTML = `${icon('pin')} ${esc(placeLabel(S.place))}`;
-  $('#top').hidden = !['home', 'onboarding'].includes(route);
+  pb.innerHTML = `${icon('pin')}<span>${esc(placeLabel(S.place))}</span><span class="chev" aria-hidden="true">▾</span>`;
+  pb.setAttribute('aria-label', `المنطقة: ${placeLabel(S.place)} — تغيير`);
+  $('#top').hidden = route !== 'home';
   $('#nav').hidden = route === 'onboarding';
+  document.body.classList.toggle('no-nav', route === 'onboarding');
   $$('#nav a').forEach(a => { if (a.dataset.nav === route) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current'); });
-  const n = unread(), d = $('#dot'); d.hidden = !n; d.textContent = n;
+  const i = NAV.indexOf(route), ind = $('#navInd');
+  ind.style.opacity = i < 0 ? 0 : 1;
+  if (i >= 0) ind.style.transform = `translateX(${-i * 100}%)`;
+  const n = unread(), d = $('#dot'), c = $('#bellCnt');
+  d.hidden = c.hidden = !n; d.textContent = c.textContent = n > 9 ? '9+' : n;
+  $('#bellBtn').setAttribute('aria-label', n ? `التنبيهات، ${n} غير مقروءة` : 'التنبيهات');
 }
 $('#placeBtn').onclick = () => pickPlace().then(() => route());
 
@@ -119,18 +140,84 @@ function onboarding() {
 }
 
 /* ---------- الرئيسية ---------- */
-const SERVICES = [
-  {id: 'print', cls: 's-print', ic: 'printer', t: 'طباعة مستمسكاتي', s: 'طباعة وحفظ PDF'},
-  {id: 'found', cls: 's-found', ic: 'idcard', t: 'عثرت على مستمسك', s: 'ساعد في إعادته لصاحبه'},
-  {id: 'lost', cls: 's-lost', ic: 'search', t: 'فقدت مستمسكاً', s: 'ابحث عن مستمسكاتك'},
-  {id: 'remind', cls: 's-remind', ic: 'calendar', t: 'تذكير التجديد', s: 'تابع صلاحية مستمسكات العائلة'},
-  {id: 'scan', cls: 's-scan', ic: 'scan', t: 'ماسح المستمسكات', s: 'تصوير وتحسين وقص'},
-  {id: 'guide', cls: 's-guide', ic: 'book', t: 'دليل المستمسكات', s: 'إرشادات الإصدار والتجديد'}
-];
+const DOT = {expired: 'var(--red)', week: '#EA580C', soon: '#CA8A04', valid: 'var(--green)', nodate: 'var(--muted)'};
+function upcoming(n = 2) {
+  return allReminders().map(r => ({r, st: remStatus(r)})).filter(x => x.st.days !== null)
+    .sort((x, y) => x.st.days - y.st.days).slice(0, n);
+}
+const nDays = n => n === 1 ? 'يوم واحد' : n === 2 ? 'يومان' : n <= 10 ? `${n} أيام` : `${n} يوماً`;
+const daysTxt = d => d < 0 ? `انتهت منذ ${nDays(-d)}` : d === 0 ? 'تنتهي اليوم' : `تبقّى ${nDays(d)}`;
 function home() {
-  app.innerHTML = `<div class="services">${SERVICES.map(x => `
-    <a class="svc ${x.cls}" href="#/${x.id}">${icon(x.ic)}<b>${x.t}</b><span>${x.s}</span>${x.soon ? '<em class="badge">قريباً</em>' : ''}</a>`).join('')}</div>
-    ${canSpeak() ? `<button class="btn main soft" style="margin-top:14px" data-listen="مرحباً بك في مستمسكات. اختر الخدمة التي تريدها. لطباعة مستمسكاتك اضغط طباعة مستمسكاتي. ولمتابعة تجديد مستمسكات العائلة اضغط تذكير التجديد.">${icon('volume')} استمع إلى التعليمات</button>` : ''}`;
+  const up = upcoming(2), cnt = allReminders().length;
+  const go = (t, ic = 'arrow') => `<span class="go">${t} ${icon(ic)}</span>`;
+  app.innerHTML = `<div class="bento enter">
+    <a class="tile hero t-print" href="#/print">
+      <div class="txt">
+        <span class="kick">${icon('printer')} طباعة مستمسكاتي</span>
+        <h3>مستمسكاتك الأربعة في ورقة واحدة</h3>
+        <p>اطبع مستمسكاتك بأبعادها الحقيقية خلال لحظات.</p>
+        <span class="btn">ابدأ الطباعة ${icon('arrow')}</span>
+      </div>
+      ${ART.print()}
+    </a>
+    <a class="tile wide t-scan" href="#/scan">
+      <div class="txt"><h3>ماسح المستمسكات الذكي</h3><p>صوّر، قصّ، حسّن، واحفظ.</p>${go('ابدأ المسح')}</div>
+      ${ART.scan()}
+    </a>
+    <a class="tile sq t-found" href="#/found">${ART.found()}<h3>عثرت على مستمسك</h3><p>ساعد في إعادته إلى صاحبه.</p>${go('أبلغ الآن')}</a>
+    <a class="tile sq t-lost" href="#/lost">${ART.lost()}<h3>فقدت مستمسكًا؟</h3><p>ابحث عن مستمسكاتك المفقودة.</p>${go('ابحث الآن')}</a>
+    <a class="tile wide t-remind" href="#/remind">
+      <div class="txt"><h3>تذكير التجديد</h3><p>تابع صلاحية مستمسكاتك ومستمسكات عائلتك.</p>
+        ${up.length ? `<div class="rem-peek">${up.map(({r, st}) => `<span class="pk"><i class="dotc" style="background:${DOT[st.k]}"></i>${esc(r.type)} — ${esc(r.first)}: ${daysTxt(st.days)}</span>`).join('')}</div>`
+          : cnt ? '' : '<p class="small" style="color:var(--a-remind);font-weight:600">لم تضف تذكيراً بعد.</p>'}
+        ${go(cnt ? 'عرض التذكيرات' : 'أضف أول تذكير')}</div>
+      ${ART.remind()}
+    </a>
+    <a class="tile wide t-guide" href="#/guide">
+      <div class="txt"><h3>دليل المستمسكات</h3><p>كل ما تحتاج معرفته عن الإصدار والتجديد.</p>${go('افتح الدليل')}</div>
+      ${ART.guide()}
+    </a>
+  </div>
+  <div class="privacy-note">${icon('shield')}<span>صور مستمسكاتك تُعالَج داخل جهازك ولا تُرفع إلى أي خادم.</span></div>
+  ${canSpeak() ? `<div class="row" style="margin-top:12px;justify-content:center">${listenBtn('مرحباً بك في مستمسكات. اختر الخدمة التي تريدها. لطباعة مستمسكاتك الأربعة في ورقة واحدة اضغط ابدأ الطباعة. ولمتابعة تجديد مستمسكات العائلة اضغط تذكير التجديد.')}</div>` : ''}`;
+  watchArt();
+}
+
+// إيقاف حركة الرسوم التي خرجت من الشاشة
+let io;
+function watchArt() {
+  if (!('IntersectionObserver' in window)) return;
+  io && io.disconnect();
+  io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('off-screen', !e.isIntersecting)));
+  $$('.tile', app).forEach(t => io.observe(t));
+}
+
+/* ---------- مستمسكاتي ---------- */
+function my() {
+  const rs = allReminders().map(r => ({r, st: remStatus(r)}));
+  const c = k => rs.filter(x => x.st.k === k).length;
+  const up = upcoming(4);
+  const sd = window.__mstSides || {};
+  const scans = Object.values(sd).reduce((n, x) => n + (x.front ? 1 : 0) + (x.back ? 1 : 0), 0);
+  app.innerHTML = `${screenHead('مستمسكاتي', {back: '#/'})}
+  <div class="enter stack">
+    ${rs.length ? `<div class="mine-grid">
+      <div class="card stat t-remind"><span class="ic">${icon('calendar')}</span><div><b>${rs.length}</b><div class="small muted">مستمسكات تتابع تجديدها</div></div></div>
+      <div class="card stat t-lost"><span class="ic">${icon('bell')}</span><div><b>${c('expired') + c('week') + c('soon')}</b><div class="small muted">تحتاج انتباهك خلال ٣٠ يوماً (منها ${c('expired')} منتهية)</div></div></div>
+    </div>
+    ${up.length ? `<h3 class="sec-t">${icon('calendar')} أقرب مواعيد الانتهاء</h3>
+    <div class="list">${up.map(({r, st}) => `<a class="card rem ${st.k}" href="#/remind" style="text-decoration:none;color:inherit">
+      <span class="st">${icon(st.ic)}</span><div><b>${esc(r.type)}</b> — ${esc(r.first)}<div class="small muted">${st.t} · ${daysTxt(st.days)}</div></div></a>`).join('')}</div>` : ''}`
+    : `<div class="card empty">${ART.remind()}<h3>لم تضف أي مستمسك بعد</h3><p class="muted">أضف تواريخ انتهاء مستمسكاتك ومستمسكات عائلتك ليذكّرك التطبيق قبل موعدها.</p><a class="btn" href="#/remind">${icon('plus')} أضف أول تذكير</a></div>`}
+    <h3 class="sec-t">${icon('layers')} اختصارات</h3>
+    <div class="mine-grid">
+      <a class="card stat t-print" href="#/print" style="text-decoration:none;color:inherit"><span class="ic">${icon('printer')}</span><div><b style="font-size:1.05rem">طباعة مستمسكاتي</b><div class="small muted">${scans ? `لديك ${scans} صورة مجهزة في هذه الجلسة` : 'الأربعة في ورقة A4 واحدة'}</div></div></a>
+      <a class="card stat t-scan" href="#/scan" style="text-decoration:none;color:inherit"><span class="ic">${icon('scan')}</span><div><b style="font-size:1.05rem">الماسح الذكي</b><div class="small muted">صوّر وحسّن واحفظ PDF</div></div></a>
+      <a class="card stat t-found" href="#/mine" style="text-decoration:none;color:inherit"><span class="ic">${icon('idcard')}</span><div><b style="font-size:1.05rem">بلاغاتي وطلباتي</b><div class="small muted">المفقودات والمعثور عليها</div></div></a>
+      <a class="card stat t-guide" href="#/guide" style="text-decoration:none;color:inherit"><span class="ic">${icon('book')}</span><div><b style="font-size:1.05rem">دليل المستمسكات</b><div class="small muted">الإصدار والتجديد</div></div></a>
+    </div>
+    <div class="privacy-note">${icon('shield')}<span>لا يحتفظ التطبيق بصور مستمسكاتك؛ تُمسح الصور عند إغلاق الصفحة. المحفوظ هنا هو تواريخ التذكير فقط، في هذا الجهاز.</span></div>
+  </div>`;
 }
 
 /* ---------- الإشعارات ---------- */
@@ -138,11 +225,11 @@ function inboxScreen() {
   checkReminders();
   const a = inbox();
   a.forEach(x => x.read = true); saveInbox(a);
-  app.innerHTML = `${screenHead('الإشعارات')}
+  app.innerHTML = `${screenHead('التنبيهات', {back: '#/'})}
   <div class="stack">
     ${a.length ? a.map(x => `<a class="card" href="${esc(x.link || '#/remind')}" style="text-decoration:none;color:inherit;display:grid;gap:4px">
       <b>${icon(x.icon || 'calendar')} ${esc(x.title)}</b><span>${esc(x.body)}</span><small class="muted">${new Date(x.at).toLocaleString('ar-IQ-u-nu-latn', {timeZone: 'Asia/Baghdad'})}</small></a>`).join('')
-      : `<div class="card"><p style="margin:0">لا توجد إشعارات بعد. تظهر هنا تذكيرات تجديد مستمسكات العائلة عند اقتراب موعدها.</p></div>`}
+      : `<div class="card empty">${ART.remind()}<h3>لا توجد تنبيهات بعد</h3><p class="muted">تظهر هنا تذكيرات تجديد مستمسكات العائلة عند اقتراب موعدها، وإشعارات المستمسكات المعثور عليها في منطقتك إن فعّلتها.</p><a class="btn alt" href="#/remind">${icon('plus')} أضف تذكيراً</a></div>`}
     ${a.length ? '<button class="btn soft" id="clr">مسح الإشعارات</button>' : ''}
   </div>`;
   $('#clr') && ($('#clr').onclick = async () => { if (await ask('مسح كل الإشعارات؟', '', 'مسح', 'إلغاء', true)) { saveInbox([]); inboxScreen(); } });
@@ -234,11 +321,14 @@ async function route() {
   const h = location.hash.replace(/^#\/?/, '') || '', r = h.split('?')[0] || 'home', q = new URLSearchParams(h.split('?')[1] || '');
   if (!S.onboarded && r !== 'privacy') { updateChrome('onboarding'); return onboarding(); }
   updateChrome(['report', 'claim', 'mine', 'lost', 'found', 'admin'].includes(r) ? 'lostfound' : r);
-  window.speechSynthesis && speechSynthesis.cancel();
+  stopSpeak();
   app.focus({preventScroll: true}); scrollTo(0, 0);
+  app.classList.remove('page'); void app.offsetWidth; if (r !== 'home') app.classList.add('page');
+  document.body.classList.toggle('is-home', r === 'home');
   try {
     switch (r) {
       case 'home': return home();
+      case 'my': return my();
       case 'print': return (await import('./print.js')).render(app);
       case 'remind': return (await import('./reminders.js')).render(app);
       case 'scan': return (await import('./scanner.js')).render(app);

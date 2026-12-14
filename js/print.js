@@ -1,11 +1,13 @@
 // معالج الطباعة: اختر ← صوّر/ارفع ← راجع وحسّن ← عاين واطبع
 import {$, $$, esc, icon, toast, sheet, closeSheet, ask, pickFiles, download, shareFiles} from './ui.js';
+import {listenBtn, stepper} from './ui.js';
 import {S, save, DOCS, doc} from './store.js';
 import {loadFile, detect, quadRatio, orient, sourcePxPerMm} from './imaging.js';
 import {newSide, thumb, openEditor, renderAt, sideWarnings} from './editor.js';
 
 // الحالة في الذاكرة فقط؛ تُفقد الصور عند إغلاق الصفحة عمداً حفاظاً على الخصوصية
 export const sides = {}; DOCS.forEach(d => sides[d.id] = {front: null, back: null, noBack: false});
+window.__mstSides = sides; // لعدّ الصور المجهزة في الجلسة فقط؛ لا تُحفظ
 let step = 1, app;
 const QUALITY = {eco: {t: 'جودة اقتصادية', dpi: 150, q: .8}, standard: {t: 'جودة قياسية', dpi: 200, q: .88}, high: {t: 'جودة عالية', dpi: 300, q: .92}};
 const selDocs = () => DOCS.filter(d => S.sel.includes(d.id));
@@ -13,9 +15,9 @@ const sideName = w => w === 'front' ? 'الوجه' : 'الظهر';
 
 export function render(a) { app = a; draw(); }
 function head(title, sub) {
-  return `<div class="screen-head"><a class="back" href="#/" id="pBack">${icon('back')} ${step > 1 ? 'السابق' : 'رجوع'}</a><h2>طباعة مستمسكاتي</h2>
-    <button class="listen" data-listen="${esc(LISTEN[step])}">${icon('volume')}<span class="sr">استمع إلى التعليمات</span></button></div>
-    <div class="steps" aria-label="الخطوة ${step} من 4">${[1, 2, 3, 4].map(i => `<span class="${i <= step ? 'on' : ''}"></span>`).join('')}</div>
+  return `<div class="screen-head"><a class="back" href="#/" id="pBack" aria-label="${step > 1 ? 'الخطوة السابقة' : 'رجوع'}">${icon('back')}</a><h2>طباعة مستمسكاتي</h2>
+    ${listenBtn(LISTEN[step])}</div>
+    ${stepper(['المستمسكات', 'التصوير', 'التحسين', 'المعاينة'], step)}
     <h3 class="step-title">${step}. ${title}</h3>${sub ? `<p class="muted" style="margin:0 0 12px">${sub}</p>` : ''}`;
 }
 const LISTEN = {

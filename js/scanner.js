@@ -1,5 +1,6 @@
 // ماسح المستمسكات: كاميرا حية، كشف الحواف، التقاط تلقائي عند الثبات، صفحات متعددة
 import {$, $$, esc, icon, toast, sheet, closeSheet, ask, pickFiles, download, shareFiles, speak} from './ui.js';
+import {listenBtn} from './ui.js';
 import {S, save, DOCS, doc} from './store.js';
 import {detect, quality, canvasFrom, loadFile, orient} from './imaging.js';
 import {newSide, thumb, openEditor, renderAt, outDims} from './editor.js';
@@ -13,8 +14,8 @@ addEventListener('hashchange', () => { if (!location.hash.startsWith('#/scan')) 
 function stop() { cancelAnimationFrame(loop); clearTimeout(loop); if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; } }
 
 function draw() {
-  app.innerHTML = `<div class="screen-head"><a class="back" href="#/">${icon('back')} رجوع</a><h2>ماسح المستمسكات</h2>
-    <button class="listen" data-listen="ضع المستمسك على سطح لونه مختلف عنه، ووجّه الكاميرا من الأعلى. يلتقط الماسح الصورة تلقائياً عندما تثبت.">${icon('volume')}<span class="sr">استمع إلى التعليمات</span></button></div>
+  app.innerHTML = `<div class="screen-head"><a class="back" href="#/" aria-label="رجوع">${icon('back')}</a><h2>ماسح المستمسكات</h2>
+    ${listenBtn('ضع المستمسك على سطح لونه مختلف عنه، ووجّه الكاميرا من الأعلى. يلتقط الماسح الصورة تلقائياً عندما تثبت.')}</div>
   <div class="stack">
     <div id="camBox">${stream ? '' : `<div class="card stack">
       <p style="margin:0">يستخدم الماسح كاميرا جهازك مباشرة، وتبقى الصور داخل جهازك ولا تُرسل إلى أي جهة.</p>

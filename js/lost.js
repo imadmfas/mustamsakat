@@ -1,5 +1,6 @@
 // المفقودات: تصفح البلاغات، بلاغ فقدان خاص، طلب الاستلام، المحادثة المحمية، لوحة المشرف
 import {$, $$, esc, icon, toast, sheet, closeSheet, ask, screenHead} from './ui.js';
+import {ART} from './art.js';
 import {S, todayBaghdad, validISO} from './store.js';
 import {GOVS, gov as govOf, placeLabel} from './geo.js';
 import {fb, user, googleSignIn, anyUser, isGoogle, isAdminUser, callNotify, signOut} from './fb.js';
@@ -18,12 +19,13 @@ async function guard(app, fn) {
 }
 
 /* ---------- المركز: البلاغات في منطقتي ---------- */
+const SKEL = `<div class="skel" aria-hidden="true"></div><div class="skel" aria-hidden="true"></div><div class="skel" aria-hidden="true"></div><span class="sr">جارٍ التحميل</span>`;
 export function hub(app, mode = 'lostfound') {
   const f = {type: '', gov: S.place ? S.place.gov : '', district: S.place && S.place.district !== 'custom' ? S.place.district : '', from: ''};
   const title = mode === 'lost' ? 'فقدت مستمسكاً' : 'المفقودات';
   app.innerHTML = `${screenHead(title, {listen: 'هنا تجد بلاغات المستمسكات المعثور عليها في منطقتك. إذا وجدت مستمسكك اضغط عليه ثم اضغط هذا مستمسكي.'})}
   <div class="stack">
-    <div class="row"><a class="btn" href="#/found?new" style="flex:1">${icon('idcard')} عثرت على مستمسك</a><button class="btn alt" id="lostBtn" style="flex:1">${icon('search')} سجّل مستمسكاً فقدته</button></div>
+    <div class="row"><a class="btn" href="#/found?new" style="flex:1 1 10em">${icon('idcard')} عثرت على مستمسك</a><button class="btn alt" id="lostBtn" style="flex:1 1 10em">${icon('search')} سجّل مستمسكاً فقدته</button></div>
     <a class="btn soft" href="#/mine">${icon('layers')} بلاغاتي وطلباتي</a>
     <details class="card adv" ${mode === 'lost' ? 'open' : ''}><summary>تصفية البلاغات</summary>
       <div class="stack" style="margin-top:8px">
@@ -32,7 +34,7 @@ export function hub(app, mode = 'lostfound') {
         <label class="f">القضاء<select id="fd"></select></label>
         <label class="f">منذ تاريخ<input type="date" id="ff" max="${todayBaghdad()}"></label>
       </div></details>
-    <div id="list" class="list" aria-live="polite"><p class="muted">جارٍ التحميل…</p></div>
+    <div id="list" class="list" aria-live="polite">${SKEL}</div>
   </div>`;
   const fd = $('#fd');
   const fillD = () => { const g = govOf(f.gov); fd.innerHTML = `<option value="">كل الأقضية</option>` + (g ? g.districts.map(d => `<option value="${d.id}" ${d.id === f.district ? 'selected' : ''}>${esc(d.name)}</option>`).join('') : ''); fd.disabled = !g; };
@@ -43,7 +45,7 @@ export function hub(app, mode = 'lostfound') {
   $('#ff').onchange = e => { f.from = e.target.value; load(); };
   $('#lostBtn').onclick = () => lostForm();
   const load = () => guard(app, async () => {
-    const L = $('#list'); L.innerHTML = '<p class="muted">جارٍ التحميل…</p>';
+    const L = $('#list'); L.innerHTML = SKEL;
     const {db, F} = await fb();
     const w = [F.where('pub', '==', true)];
     if (f.gov) w.push(F.where('gov', '==', f.gov));
@@ -52,12 +54,12 @@ export function hub(app, mode = 'lostfound') {
     const snap = await F.getDocs(F.query(F.collection(db, 'reports'), ...w, F.limit(200)));
     let rows = snap.docs.map(d => ({id: d.id, ...d.data()})).filter(r => !f.from || r.foundDate >= f.from);
     rows.sort((a, b) => (b.approvedAt?.seconds || 0) - (a.approvedAt?.seconds || 0));
-    L.innerHTML = rows.length ? rows.map(card).join('') : `<div class="card"><p style="margin:0">لا توجد بلاغات منشورة بهذه التصفية${f.district ? ' في هذا القضاء' : ''}. سجّل مستمسكك المفقود ليصلك إشعار إذا عُثر على مثله في قضائك.</p></div>`;
+    L.innerHTML = rows.length ? rows.map(card).join('') : `<div class="card empty">${ART.lost()}<h3>لا توجد بلاغات منشورة${f.district ? ' في هذا القضاء' : ''} بعد</h3><p class="muted">سجّل مستمسكك المفقود ليصلك إشعار إذا عُثر على مثله في قضائك.</p></div>`;
   });
   load();
 }
 const card = r => `<a class="card" href="#/report?id=${esc(r.id)}" style="text-decoration:none;color:inherit;display:grid;gap:4px">
-  <b style="font-size:1.1rem">${icon('idcard')} ${esc(typeName(r.type))}</b>
+  <b style="font-size:1.08rem;display:flex;align-items:center;gap:6px;color:var(--a-found)">${icon('idcard')} <span style="color:var(--ink)">${esc(typeName(r.type))}</span></b>
   <span>${icon('pin')} ${esc((govOf(r.gov) || {}).name || '')} — ${esc(r.districtName)}، ${esc(r.area)}</span>
   <span class="muted small">عُثر عليه في ${esc(r.foundDate)} · ${esc(STATUS[r.status] || '')}</span></a>`;
 
@@ -91,7 +93,7 @@ async function lostForm(place = S.place ? {...S.place} : null, type = 'wataniya'
 /* ---------- تفاصيل البلاغ ---------- */
 export function report(app, id) {
   guard(app, async () => {
-    app.innerHTML = screenHead('بلاغ عثور', {back: '#/lostfound'}) + '<p class="muted">جارٍ التحميل…</p>';
+    app.innerHTML = screenHead('بلاغ عثور', {back: '#/lostfound'}) + SKEL;
     const {db, F} = await fb(); const u = await user();
     const s = await F.getDoc(F.doc(db, 'reports', id));
     if (!s.exists()) { app.innerHTML = screenHead('بلاغ عثور', {back: '#/lostfound'}) + '<div class="card"><p style="margin:0">البلاغ غير موجود أو لم يُنشر بعد.</p></div>'; return; }
@@ -209,7 +211,7 @@ export function claim(app, id) {
 export function mine(app) {
   guard(app, async () => {
     const {db, F} = await fb(); const u = await user();
-    app.innerHTML = `${screenHead('بلاغاتي وطلباتي', {back: '#/lostfound'})}<div id="mn" class="stack"><p class="muted">جارٍ التحميل…</p></div>`;
+    app.innerHTML = `${screenHead('بلاغاتي وطلباتي', {back: '#/lostfound'})}<div id="mn" class="stack">${SKEL}</div>`;
     if (!u) { $('#mn').innerHTML = `<div class="card stack"><p style="margin:0">لا توجد بلاغات على هذا الجهاز بعد.</p></div>`; return; }
     const q = (c, f, v) => F.getDocs(F.query(F.collection(db, c), F.where(f, '==', v)));
     const [rs, ls, c1, c2] = await Promise.all([q('reports', 'ownerUid', u.uid), q('lost', 'ownerUid', u.uid), isGoogle(u) ? q('claims', 'claimantUid', u.uid) : null, isGoogle(u) ? q('claims', 'finderUid', u.uid) : null]);

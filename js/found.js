@@ -1,5 +1,6 @@
 // «عثرت على مستمسك»: تصوير ← حجب داخل الجهاز ← معلومات عامة ← معاينة الخصوصية ← إرسال للمراجعة
 import {$, $$, esc, icon, toast, sheet, closeSheet, pickFiles, screenHead} from './ui.js';
+import {listenBtn, stepper} from './ui.js';
 import {S, DOCS, doc, todayBaghdad, validISO} from './store.js';
 import {loadFile, detect, quadRatio, orient} from './imaging.js';
 import {newSide, renderAt, openEditor, thumb} from './editor.js';
@@ -19,9 +20,9 @@ function draw() {
   const bk = $('#fBack'); if (bk && F.step > 1 && F.step < 5) bk.onclick = e => { e.preventDefault(); F.step = F.step === 3 && F.noImage ? 1 : F.step - 1; draw(); };
 }
 function head(title, sub) {
-  return `<div class="screen-head"><a class="back" href="#/" id="fBack">${icon('back')} ${F.step > 1 ? 'السابق' : 'رجوع'}</a><h2>عثرت على مستمسك</h2>
-  <button class="listen" data-listen="شكراً لأمانتك. صوّر المستمسك، ثم يحجب التطبيق الصورة والأرقام قبل الإرسال، ثم اكتب المنطقة العامة التي وجدته فيها.">${icon('volume')}<span class="sr">استمع إلى التعليمات</span></button></div>
-  <div class="steps">${[1, 2, 3, 4].map(i => `<span class="${i <= F.step ? 'on' : ''}"></span>`).join('')}</div>
+  return `<div class="screen-head"><a class="back" href="#/" id="fBack" aria-label="${F.step > 1 ? 'الخطوة السابقة' : 'رجوع'}">${icon('back')}</a><h2>عثرت على مستمسك</h2>
+  ${listenBtn('شكراً لأمانتك. صوّر المستمسك، ثم يحجب التطبيق الصورة والأرقام قبل الإرسال، ثم اكتب المنطقة العامة التي وجدته فيها.')}</div>
+  ${stepper(['التصوير', 'الحجب', 'المكان', 'المراجعة'], F.step)}
   <h3 class="step-title">${title}</h3>${sub ? `<p class="muted" style="margin:0 0 12px">${sub}</p>` : ''}`;
 }
 
